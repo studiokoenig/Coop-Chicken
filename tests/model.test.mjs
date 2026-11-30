@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {profile,forecast,target,restaurantNow,cookingPlan,cookingWindow,batchSizes} from '../dist/model.mjs';
-const data=JSON.parse(fs.readFileSync(new URL('../dist/model-data.json',import.meta.url)));
+import {buildModel} from '../dist/upload.mjs';
+const data=buildModel(fs.readFileSync(new URL('../data/toast_hourly_sales.csv',import.meta.url),'utf8'));
 const monday=profile(data,'Fishtown','2026-11-30');
 test('location and weekday select independent historical profiles',()=>{
  assert.equal(monday.find(s=>s.hour===12).mean,29.125);

@@ -1,21 +1,21 @@
 # Coop Chicken kitchen forecast
 
-A buildless kitchen dashboard with a large current-hour cooking target, slot countdown, a daily expected-sales curve with labeled hourly piece counts, and remaining hourly targets. The screen contains two panels, with the live clock inside the current-hour panel and a floating location selector for Fishtown and Northern Liberties. The live clock uses America/New_York.
+The page requires a Toast hourly chicken sales CSV before displaying any targets. Uploaded data is processed in browser memory only, is not sent to a server, and is not restored after refresh. Use Upload CSV to replace it. The served app includes no bundled sales data or fallback forecast.
 
-Run `npm start` and open http://localhost:4173. Run `npm test` for forecasting checks. No install or build is required.
+Run `npm start` and open http://localhost:4173. Run `npm test` for upload and forecasting checks. No install or build is required.
 
-## Model
+## Upload format
 
-Source: `data/toast_hourly_sales.csv`, 1,232 rows spanning 24 August–18 October 2026. Every location × weekday × hour cell has eight observations. `dist/model-data.json` stores the cell means. Hourly targets round each mean up to a whole piece. The chart labels show the historical mean sales to one decimal place; cooking targets round those means up. Recorded slots run from 11:00 through 21:00 (ending at 22:00); no demand is imputed outside that window.
+Required columns: `date,location,hour,fried_chicken_pieces_sold`. Column order may vary and extra columns are accepted. Dates use YYYY-MM-DD; hours run 11:00 through 21:00; sales are nonnegative whole chicken-piece counts. Include all eleven hours for each location/date, using 0 when no pieces sold. Duplicate location/date/hour rows are rejected. Files must be CSVs smaller than 10 MB. BOM, CRLF, quoted commas and escaped quotes are supported.
 
-Fishtown averages about 183–185 pieces on Monday/Tuesday and 224–226 on Friday/Saturday. Northern Liberties rises from about 145 on Monday to 217 on Saturday. Both show lunch and dinner peaks separated by an afternoon trough. Dinner shifts earlier at Fishtown on Friday/Saturday (17:00 peak); Northern Liberties peaks at 18:00 throughout the week.
+This is the supplied normalized Toast hourly chicken format, not an arbitrary unprocessed Toast export. The location dropdown is populated from the uploaded file. Each location × weekday × hour is averaged across observed matching days. Missing weekday history produces an unavailable state, never zero or another weekday's forecast. The page shows the filename, historical date range and matching-day sample count.
 
-The old schedule cooks 24 pieces hourly from 11:00–20:00 regardless of location/day. It is retained along with the waste log for reference, but neither alters the sales-based baseline. Waste data has no hourly attribution. Demand may be censored by stockouts; the dataset does not identify them.
-
-Hourly numbers are total slot targets, not remaining quantities to cook. There is no live POS or inventory connection, cooking progress, lead-time adjustment, safety margin, weather/event adjustment, or sell-through feedback. This prototype extrapolates historical weekly patterns; it does not claim a validated production forecast.
-
-The UI uses no client secrets, external data service, or framework. Google Fonts has system font fallbacks. Source CSVs remain local source artifacts; only aggregate model data is served in `dist/`.
+Hourly cooking targets round means up to whole pieces. Chart labels show expected sales to one decimal place. The clock uses America/New_York. The dataset defines recorded sales slots from 11:00–21:00 (ending 22:00); no demand is imputed outside that window.
 
 ## Fryer lead time and batches
 
-Cooking windows run 12 minutes before their corresponding sales hours: 10:48–11:48 supplies expected 11:00–12:00 sales, through 20:48–21:48 for 21:00–22:00 sales. The current target, upcoming windows and countdown use cooking time; the expected-sales curve remains on sales time. Targets split into batches of at most 24 pieces, keeping partial final batches (30 pieces becomes 24 + 6). Chefs may stagger drops throughout each cooking window; this is a window total, not an instruction to drop everything at once. No batch completion or inventory is tracked, and no fryer count or extra preparation time is assumed. Uniform within-hour sales is an assumption required by the hourly source data.
+Cooking windows start 12 minutes before the sales hours they supply: 10:48–11:48 for 11:00–12:00 sales, through 20:48–21:48 for 21:00–22:00 sales. Current targets, upcoming windows and countdown use cooking time; the daily curve uses sales time. Targets split into batches of at most 24, preserving partial final batches: 30 pieces becomes 24 + 6. Chefs may stagger drops throughout each window. Window totals include pieces already cooked; they are not instructions to drop the whole quantity now.
+
+No live POS, stock on hand, cooking progress, fryer count, extra preparation time, safety buffer, weather/event adjustment or stockout correction is assumed. Uniform within-hour sales is an assumption required by hourly data. This is a historical baseline, not a validated production forecast.
+
+The original source CSVs in `data/` are reference/test fixtures only and are not served in `dist/`. `current_cook_schedule.csv` and `waste_log.csv` do not affect uploaded models. The app has no framework or runtime dependencies. Google Fonts has system font fallbacks.
