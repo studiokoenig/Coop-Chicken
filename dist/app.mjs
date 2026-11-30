@@ -1,6 +1,6 @@
 import { profile, target, forecast, restaurantNow, SERVICE_START, SERVICE_END } from './model.mjs';
 const $ = id => document.getElementById(id);
-let data, preview = null, location = localStorage.getItem('coop-location') || 'Fishtown';
+let data, location = localStorage.getItem('coop-location') || 'Fishtown';
 const hourLabel = h => `${String(h).padStart(2,'0')}h`;
 const slotLabel = h => `${hourLabel(h)} – ${hourLabel(h+1)}`;
 const timeLabel = minute => `${String(Math.floor(minute/60)%24).padStart(2,'0')}:${String(Math.floor(minute%60)).padStart(2,'0')}`;
@@ -26,13 +26,12 @@ function drawCurve(slots, minute, horizon) {
 }
 function render() {
   if(!data)return;
-  const now=preview||restaurantNow();
+  const now=restaurantNow();
   const slots=profile(data,location,now.date),minute=now.minute,hour=Math.floor(minute/60),before=minute<SERVICE_START,closed=minute>=SERVICE_END;
   const active=slots.find(s=>s.hour===hour),display=before?slots[0]:active;
   const horizon=forecast(slots,minute);
-  $('mode').textContent=preview?'PREVIEW':'LIVE CLOCK';$('mode').classList.toggle('preview',!!preview);
   $('date-label').textContent=dateObject(now.date).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric',timeZone:'UTC'});
-  $('clock').textContent=timeLabel(minute);
+  $('clock').textContent=`${timeLabel(minute)}:${String(Math.floor(minute*60)%60).padStart(2,'0')}`;
   $('slot-status').textContent=before?'FIRST HOUR':closed?'SERVICE COMPLETE':'THIS HOUR';
   $('slot-label').textContent=closed?'Kitchen closed':slotLabel(display.hour);
   $('countdown-caption').textContent=before?'FIRST SLOT IN':closed?'NEXT SLOT IN':'NEXT SLOT IN';
@@ -45,7 +44,6 @@ function render() {
   $('horizon-range').textContent=`${timeLabel(minute)} – ${timeLabel(minute+90)}${minute+90>=1440?' (+1 day)':''}`;
   $('horizon-total').textContent=horizon.total;
   $('curve-description').textContent=`${location} · a typical ${dateObject(now.date).toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'})}`;
-  const peak=slots.reduce((a,b)=>a.mean>b.mean?a:b);
   const next=slots.find(s=>s.hour===hour+1);
   $('trend').textContent=before?'Lunch service ahead':closed?'Today’s service is complete':next?(next.mean>active.mean?'Demand builds next hour':next.mean<active.mean?'Demand eases next hour':'Steady demand next hour'):'Last hour of service';
   $('day-total').textContent=`~${Math.round(slots.reduce((n,s)=>n+s.mean,0))} pieces today`;
@@ -57,19 +55,6 @@ function render() {
     const badge=overlap?'IN NEXT 90 MIN':i===0?'UP NEXT':'';
     return `<article class="slot-card ${overlap?'near':''}" aria-label="${slotLabel(s.hour)}, ${target(s.mean)} pieces${overlap?', overlaps next 90 minutes':''}"><div><div class="slot-time">${slotLabel(s.hour)}</div>${badge?`<span class="slot-badge">${badge}</span>`:''}</div><div class="slot-number">${target(s.mean)}<small>pcs</small></div></article>`;
   }).join(''):'<p class="empty">All slots complete.<br>See you next service.</p>';
-  renderWeekly(now.date);
-}
-function renderWeekly(date){
-  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],order=[1,2,3,4,5,6,0],dow=dateObject(date).getUTCDay();
-  const totals=order.map(d=>data.locations[location][d].reduce((sum,s)=>sum+s.mean,0)),max=Math.max(...totals);
-  $('weekly-chart').innerHTML=totals.map((t,i)=>`<div class="week-col ${order[i]===dow?'active':''}"><span>${Math.round(t)}</span><div class="week-bar" style="height:${t/max*90}px" role="img" aria-label="${days[i]}, ${Math.round(t)} pieces per day"></div><span>${days[i]}</span></div>`).join('');
 }
 $('location').addEventListener('change',e=>{location=e.target.value;localStorage.setItem('coop-location',location);render()});
-$('preview-toggle').addEventListener('click',()=>{const open=$('preview-controls').hidden;$('preview-controls').hidden=!open;$('preview-toggle').setAttribute('aria-expanded',String(open));if(open&&!$('preview-date').value)$('preview-date').value=(preview||restaurantNow()).date;});
-$('apply-preview').addEventListener('click',()=>{const date=$('preview-date').value,time=$('preview-time').value;if(!date||!time){$('preview-date').reportValidity();$('preview-time').reportValidity();return}const [h,m]=time.split(':').map(Number);preview={date,minute:h*60+m};render()});
-$('go-live').addEventListener('click',()=>{preview=null;$('preview-controls').hidden=true;$('preview-toggle').setAttribute('aria-expanded','false');render()});
-$('about-button').addEventListener('click',()=>$('about').showModal());$('close-about').addEventListener('click',()=>$('about').close());
-$('about').addEventListener('click',e=>{if(e.target===$('about')){const r=$('about').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('about').close()}});
-$('fullscreen').addEventListener('click',async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen()}catch{ $('fullscreen').title='Fullscreen is unavailable in this browser'; }});
-document.addEventListener('fullscreenchange',()=>{$('fullscreen').setAttribute('aria-label',document.fullscreenElement?'Exit fullscreen':'Enter fullscreen')});
-try{const response=await fetch('model-data.json');if(!response.ok)throw new Error('Data unavailable');data=await response.json();if(!data.locations[location])location='Fishtown';$('location').value=location;render();setInterval(()=>{if(!preview)render()},1000)}catch(e){$('error').hidden=false;$('error').textContent='The forecast could not load. Please refresh to try again.';console.error(e)}
+try{const response=await fetch('model-data.json');if(!response.ok)throw new Error('Data unavailable');data=await response.json();if(!data.locations[location])location='Fishtown';$('location').value=location;render();setInterval(render,1000)}catch(e){$('error').hidden=false;$('error').textContent='The forecast could not load. Please refresh to try again.';console.error(e)}

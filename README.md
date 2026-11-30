@@ -1,6 +1,6 @@
 # Coop Chicken kitchen forecast
 
-A buildless kitchen dashboard with a large current-hour cooking target, slot countdown, a 90-minute demand outlook, a daily demand curve, and remaining hourly targets. Switch between Fishtown and Northern Liberties or preview any weekday/time. The live clock uses America/New_York.
+A buildless kitchen dashboard with a large current-hour cooking target, slot countdown, a 90-minute demand outlook, a daily demand curve, and remaining hourly targets. The screen contains two panels, with the live clock inside the current-hour panel and a floating location selector for Fishtown and Northern Liberties. The live clock uses America/New_York.
 
 Run `npm start` and open http://localhost:4173. Run `npm test` for forecasting checks. No install or build is required.
 
