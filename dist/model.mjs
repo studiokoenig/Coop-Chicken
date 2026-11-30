@@ -17,25 +17,27 @@ export function restaurantNow(now = new Date()) {
 }
 
 export const FRY_MINUTES = 12;
-export const HOLD_MINUTES = 90;
-// Production starts on the hour and is ready 12 minutes later. Each hour
-// supplies the demand after earlier stock expires, up to this lot's expiry.
-// Batch size and fryer throughput are intentionally outside this model.
-export function cookingPlan(slots) {
-  let coveredUntil = SERVICE_START;
+// At each hour, top up projected stock to cover that complete hour and the
+// next complete hour. Earlier production and rounding surplus carry forward.
+// Holding expiry, batch size and fryer throughput are intentionally ignored.
+export function cookingPlan(slots, { openingStock = 0 } = {}) {
+  if (!Number.isFinite(openingStock) || openingStock < 0) throw new Error('Opening stock must be a nonnegative number.');
+  let stock = openingStock;
   return Array.from({ length: 12 }, (_, i) => {
     const hour = i + 10, start = hour * 60, ready = start + FRY_MINUTES;
-    const expires = ready + HOLD_MINUTES;
-    const coversFrom = Math.max(SERVICE_START, coveredUntil);
-    const coversUntil = Math.min(SERVICE_END, expires);
-    const expected = coversUntil > coversFrom
-      ? forecast(slots, coversFrom, coversUntil - coversFrom).parts.reduce((sum, part) => sum + part.pieces, 0) : 0;
-    const pieces = Math.ceil(expected - 1e-9);
-    coveredUntil = Math.max(coveredUntil, coversUntil);
-    const production = { start, ready, expires, coversFrom, coversUntil, expected, pieces };
-    return { hour, start, end: start + 60,
-      mean: slots.find(slot => slot.hour === hour)?.mean ?? 0,
-      pieces, production };
+    const currentSales = slots.find(slot => slot.hour === hour)?.mean ?? 0;
+    const nextSales = slots.find(slot => slot.hour === hour + 1)?.mean ?? 0;
+    const horizonDemand = currentSales + nextSales;
+    const stockAtStart = stock;
+    const netRequired = Math.max(0, horizonDemand - stockAtStart);
+    const pieces = Math.max(0, Math.ceil(netRequired - 1e-9));
+    const stockAfterCooking = stockAtStart + pieces;
+    stock = Math.max(0, stockAfterCooking - currentSales);
+    const production = { start, ready, coversFrom: Math.max(SERVICE_START, start),
+      coversUntil: Math.min(SERVICE_END, start + 120), expected: horizonDemand, pieces };
+    return { hour, start, end: start + 60, mean: currentSales, pieces,
+      currentSales, nextSales, horizonDemand, openingStock: stockAtStart,
+      netRequired, stockAfterCooking, closingStock: stock, production };
   });
 }
 export function batchSchedule(slots) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {profile,forecast,target,restaurantNow,cookingPlan,cookingWindow,batchSchedule,HOLD_MINUTES,FRY_MINUTES} from '../dist/model.mjs';
+import {profile,forecast,target,restaurantNow,cookingPlan,cookingWindow,batchSchedule,FRY_MINUTES} from '../dist/model.mjs';
 import {buildModel} from '../dist/upload.mjs';
 const data=buildModel(fs.readFileSync(new URL('../data/toast_hourly_sales.csv',import.meta.url),'utf8'));
 const monday=profile(data,'Fishtown','2026-11-30');
@@ -29,35 +29,49 @@ test('all 154 cells contain eight valid observations',()=>{
 
 test('hourly targets assume a top-of-hour start and 12-minute cooking time',()=>{
  const plan=cookingPlan(monday);
- assert.equal(plan[0].hour,10);assert.equal(plan[0].pieces,8);
+ assert.equal(plan[0].hour,10);assert.equal(plan[0].pieces,11);
  assert.equal(cookingWindow(plan,599).display.hour,10);
  assert.equal(cookingWindow(plan,660).display.hour,11);
  assert.equal(cookingWindow(plan,1320).complete,true);
  for(const slot of plan){assert.equal(slot.start%60,0);assert.equal(slot.production.ready-slot.start,FRY_MINUTES);}
 });
-test('the final hour covers only sales after the previous hourly lot expires',()=>{
- const plan=cookingPlan(monday),previous=plan.find(s=>s.hour===20),final=plan.at(-1);
- assert.equal(previous.production.ready,1212);
- assert.equal(previous.production.expires,1302);
- assert.equal(final.production.coversFrom,1302);
- assert.equal(final.production.coversUntil,1320);
- assert.equal(final.production.expected,1.125);
- assert.equal(final.pieces,2);
+test('each target covers current plus next hour minus earlier cooking',()=>{
+ const plan=cookingPlan(monday),at11=plan.find(s=>s.hour===11),at12=plan.find(s=>s.hour===12);
+ assert.equal(at11.openingStock,11);
+ assert.equal(at11.horizonDemand,40.125);
+ assert.equal(at11.netRequired,29.125);
+ assert.equal(at11.pieces,30);
+ assert.equal(at11.closingStock,30);
+ assert.equal(at12.horizonDemand,52.125);
+ assert.equal(at12.openingStock,30);
+ assert.equal(at12.pieces,23);
+ assert.equal(at12.closingStock,23.875);
 });
-test('all profiles cover the day once, within the 90-minute hold',()=>{
+test('all profiles carry stock and rounding surplus without double-counting',()=>{
  for(const loc of Object.values(data.locations))for(const slots of Object.values(loc)){
-  const plan=cookingPlan(slots);let cursor=660,total=0;
-  for(const slot of plan){
-   const p=slot.production;
-   assert.equal(p.coversFrom,cursor);
-   assert.ok(p.ready<=p.coversFrom);
-   assert.ok(p.coversUntil<=p.ready+HOLD_MINUTES);
-   assert.ok(slot.pieces>=p.expected-1e-7);
-   cursor=p.coversUntil;total+=p.expected;
+  const plan=cookingPlan(slots);let stock=0,totalCooked=0;
+  for(const s of plan){
+   assert.ok(Math.abs(s.openingStock-stock)<1e-7);
+   assert.equal(s.pieces,Math.max(0,Math.ceil(s.currentSales+s.nextSales-stock-1e-9)));
+   assert.ok(s.stockAfterCooking+1e-7>=s.currentSales+s.nextSales);
+   // Earlier production alone covers the current hour while new cooking finishes.
+   assert.ok(s.openingStock+1e-7>=s.currentSales);
+   stock+=s.pieces-s.currentSales;totalCooked+=s.pieces;
+   assert.ok(Math.abs(s.closingStock-stock)<1e-7);
+   assert.ok(stock>=-1e-7);
   }
-  assert.equal(cursor,1320);
-  assert.ok(Math.abs(total-slots.reduce((n,s)=>n+s.mean,0))<1e-7);
+  const sales=slots.reduce((n,s)=>n+s.mean,0);
+  assert.equal(totalCooked,Math.ceil(sales-1e-9));
+  assert.ok(Math.abs(totalCooked-sales-stock)<1e-7);
+  assert.equal(plan.at(-1).pieces,0);
+  assert.equal(plan.at(-1).nextSales,0);
  }
+});
+test('existing stock reduces targets and can remove all cooking',()=>{
+ const plan=cookingPlan(monday,{openingStock:500});
+ assert.ok(plan.every(s=>s.pieces===0));
+ assert.ok(Math.abs(plan.at(-1).closingStock-(500-monday.reduce((n,s)=>n+s.mean,0)))<1e-7);
+ assert.throws(()=>cookingPlan(monday,{openingStock:-1}),/nonnegative/);
 });
 test('capacity is intentionally ignored, so targets may exceed 24',()=>{
  const slots=monday.map(s=>({...s,mean:100}));
