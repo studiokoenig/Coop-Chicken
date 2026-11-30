@@ -49,10 +49,6 @@ function render() {
   $('countdown').textContent=complete?'—':hrs>0?`${hrs}h ${String(mins).padStart(2,'0')}m`:`${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
   $('target').textContent=display?display.pieces:'0';
   $('target-label').textContent=complete?'NO MORE COOKING PLANNED':'COOKING TARGET';
-  $('data-source').textContent=`${filename} · ${data.start} – ${data.end} · ${slots[0].samples} matching ${slots[0].samples===1?'day':'days'}`;
-  const active=slots.find(s=>s.hour===hour);
-  const next=slots.find(s=>s.hour===hour+1);
-  $('trend').textContent=before?'Lunch service ahead':minute>=SERVICE_END?'Today’s service is complete':next?(next.mean>(active?.mean??0)?'Demand builds next hour':next.mean<(active?.mean??0)?'Demand eases next hour':'Steady demand next hour'):'Last hour of service';
   $('day-total').textContent=`~${Math.round(slots.reduce((n,s)=>n+s.mean,0))} sales today`;
   drawCurve(slots,plan,minute);
   $('slot-count').textContent=`${upcoming.length} ${upcoming.length===1?'hour':'hours'}`;
@@ -70,8 +66,7 @@ function renderMissing(now) {
   $('slot-label').textContent=`No ${day} history`;
   $('countdown-caption').textContent='NEXT HOUR IN'; $('countdown').textContent='—';
   $('target-label').textContent='TARGET UNAVAILABLE'; $('target').textContent='—';
-  $('curve').replaceChildren(); $('trend').textContent=''; $('day-total').textContent='';
-  $('data-source').textContent=`${filename} · ${data.start} – ${data.end}`;
+  $('curve').replaceChildren(); $('day-total').textContent='';
   $('slot-count').textContent='0 hours';
   $('upcoming-list').innerHTML='<p class="empty">No matching sales history. Upload a CSV that includes this weekday.</p>';
 }
