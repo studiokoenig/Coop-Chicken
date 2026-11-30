@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f5ef"><title>Coop Chicken — Kitchen</title><link rel="stylesheet" href="styles.css"><script type="module" src="app.mjs"></script></head>
+<body>
+<header class="topbar">
+  <a class="brand" href="./" aria-label="Coop Chicken kitchen home"><span class="brand-mark" aria-hidden="true">c<span>•</span></span><span>COOP<span class="brand-sub">CHICKEN</span></span></a>
+  <span class="header-divider"></span><span class="kitchen-label">Kitchen forecast</span>
+  <div class="header-controls"><label class="select-wrap"><span class="sr-only">Location</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><select id="location"><option>Fishtown</option><option>Northern Liberties</option></select></label><button id="preview-toggle" class="quiet-button" aria-expanded="false" aria-controls="preview-controls">Preview time</button><button id="fullscreen" class="icon-button" aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div>
+</header>
+<div id="preview-controls" class="preview-controls" hidden><span class="preview-label">Explore the forecast</span><label>Day <input type="date" id="preview-date" required></label><label>Time <input type="time" id="preview-time" required value="12:30" step="60"></label><button id="apply-preview">Preview</button><button id="go-live" class="quiet-button">Use live time</button><span>Philadelphia local time</span></div>
+<main>
+  <div class="daybar"><div><span id="mode" class="mode">LIVE CLOCK</span><span id="date-label"></span></div><div class="clock"><span id="clock"></span><span class="timezone">ET</span></div></div>
+  <div class="workspace">
+    <section class="primary" aria-label="Current cooking target">
+      <div class="slot-heading"><div><p class="eyebrow" id="slot-status">THIS HOUR</p><h1 id="slot-label">—</h1></div><div class="countdown-box"><span id="countdown-caption">NEXT SLOT IN</span><strong id="countdown">—</strong></div></div>
+      <div class="target-area"><p class="eyebrow" id="target-label">COOKING TARGET</p><div class="target-line"><strong id="target">—</strong><span id="target-unit">pieces</span></div><p class="target-note" id="target-note">Total target for this hour</p></div>
+      <div class="horizon"><div><span class="eyebrow">NEXT 90 MINUTES</span><p id="horizon-range">—</p></div><div class="horizon-value"><strong id="horizon-total">—</strong><span>pieces expected</span></div></div>
+      <section class="curve-section" aria-label="Daily demand curve"><div class="curve-heading"><div><h2>Today’s rhythm</h2><p id="curve-description">Hourly demand at this location</p></div><div class="curve-legend"><i></i><span>Next 90 min</span></div></div><div id="curve"></div><div class="curve-footer"><span id="trend">—</span><span id="day-total">—</span></div></section>
+    </section>
+    <aside class="upcoming" aria-label="Remaining hourly cooking targets"><div class="upcoming-heading"><div><p class="eyebrow">PLAN AHEAD</p><h2>Rest of today</h2></div><span id="slot-count"></span></div><div id="upcoming-list"></div><p class="closing-note">Last recorded slot ends at 22h.</p></aside>
+  </div>
+  <footer><span>Forecast from 8 weeks of sales <span class="footer-dot">·</span> <span id="source-period">24 Aug – 18 Oct 2026</span></span><button id="about-button" class="text-button">How targets work <span aria-hidden="true">＋</span></button></footer>
+</main>
+<dialog id="about"><button class="dialog-close icon-button" id="close-about" aria-label="Close explanation">×</button><p class="eyebrow">THE FORECAST</p><h2>A rhythm for every kitchen.</h2><p>Each hourly target is the average number of chicken pieces sold at this location, on this weekday, in this hour, rounded up. Every location × weekday × hour has eight historical observations.</p><p>The 90-minute outlook adds the overlapping portions of each hour, assumes demand is evenly spread within the hour, and rounds up once at the end.</p><h3>Your weekly pattern</h3><div id="weekly-chart"></div><p class="model-note">These are historical demand estimates, not a live order feed. Hourly targets are totals for the whole slot, not additional pieces to cook. Stock on hand, pieces already cooked, cook lead time, stockouts, and safety buffers are not included.</p><p class="model-note">Source: Toast hourly sales, 24 Aug–18 Oct 2026. Service display follows the recorded 11h–22h sales window. All times use America/New_York.</p></dialog>
+<p id="error" role="alert" hidden></p>
+</body></html>
