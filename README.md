@@ -1,6 +1,6 @@
 # Coop Chicken kitchen forecast
 
-The page requires a Toast hourly chicken sales CSV before displaying any targets. Uploaded data is processed in browser memory only, is not sent to a server, and is not restored after refresh. Use Upload CSV to replace it. The served app includes no bundled sales data or fallback forecast.
+The landing page offers a Toast hourly chicken sales CSV upload (primary) and a clearly labeled prototype Toast login (secondary). Uploaded data is processed in browser memory only, is not sent to a server, and is not restored after refresh. The dashboard hides the upload action after entry. Refreshing returns to the landing page. The prototype login uses bundled aggregate sample history in `dist/toast-demo.json`, labeled DEMO DATA on the dashboard; it performs no real authentication or Toast API call, requests no credentials, and has a Log out action. CSV uploads use only their selected file and never fall back to demo data.
 
 Run `npm start` and open http://localhost:4173. Run `npm test` for upload and forecasting checks. No install or build is required.
 

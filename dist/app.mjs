@@ -2,7 +2,7 @@ import { profile, cookingPlan, cookingWindow, restaurantNow, SERVICE_START, SERV
 import { buildModel } from './upload.mjs';
 const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = id => document.getElementById(id);
-let data, location, filename = '';
+let data, location, filename = '', demoSession = false;
 let preferredLocation;
 try { preferredLocation = localStorage.getItem('coop-location'); } catch {}
 const hourLabel = h => `${String(h).padStart(2,'0')}h`;
@@ -78,27 +78,48 @@ function renderMissing(now) {
 $('location').addEventListener('change',e=>{location=e.target.value;try{localStorage.setItem('coop-location',location)}catch{}render()});
 function chooseFile(){ $('toast-file').value=''; $('toast-file').click(); }
 $('choose-file').addEventListener('click',chooseFile);
-$('replace-data').addEventListener('click',()=>{
-  $('upload-screen').hidden=false; $('dashboard').hidden=true; $('dashboard-controls').hidden=true;
-  $('upload-error').hidden=true; $('choose-file').textContent='Upload Toast CSV'; $('choose-file').focus();
-});
+function openDashboard(model, sourceName, isDemo=false){
+  data=model;filename=sourceName;demoSession=isDemo;
+  const names=Object.keys(data.locations).sort();
+  location=names.includes(location)?location:names.includes(preferredLocation)?preferredLocation:names[0];
+  $('location').replaceChildren(...names.map(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;return option}));
+  $('location').value=location;
+  $('mode').textContent=isDemo?'DEMO DATA':'LIVE CLOCK';
+  $('logout').hidden=!isDemo;
+  $('upload-screen').hidden=true; $('dashboard').hidden=false; $('dashboard-controls').hidden=false;
+  render(); window.scrollTo(0,0); $('location').focus({preventScroll:true});
+}
 $('toast-file').addEventListener('change',async e=>{
   const file=e.target.files?.[0]; if(!file)return;
   $('upload-error').hidden=true; $('choose-file').disabled=true; $('choose-file').textContent='Reading sales…';
   try{
     if(file.size>10*1024*1024)throw new Error('Choose a CSV smaller than 10 MB.');
     if(!/\.csv$/i.test(file.name))throw new Error('Choose a .csv file in the format shown below.');
-    const model=buildModel(await file.text());
-    data=model;filename=file.name;
-    const names=Object.keys(data.locations).sort();
-    location=names.includes(location)?location:names.includes(preferredLocation)?preferredLocation:names[0];
-    $('location').replaceChildren(...names.map(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;return option}));
-    $('location').value=location;
-    $('upload-screen').hidden=true; $('dashboard').hidden=false; $('dashboard-controls').hidden=false;
-    render(); window.scrollTo(0,0); $('location').focus({preventScroll:true});
+    openDashboard(buildModel(await file.text()),file.name);
   }catch(error){
     data=undefined; $('upload-screen').hidden=false; $('dashboard').hidden=true; $('dashboard-controls').hidden=true;
     $('upload-error').textContent=error.message; $('upload-error').hidden=false;
   }finally{ $('choose-file').disabled=false; $('choose-file').textContent='Upload Toast CSV'; }
+});
+$('toast-login').addEventListener('click',()=>{ $('toast-login-error').hidden=true; $('toast-login-dialog').showModal(); });
+$('close-toast-login').addEventListener('click',()=> $('toast-login-dialog').close());
+$('continue-toast').addEventListener('click',async()=>{
+  $('continue-toast').disabled=true; $('continue-toast').textContent='Loading demo…'; $('toast-login-error').hidden=true;
+  try{
+    const response=await fetch('toast-demo.json');
+    if(!response.ok)throw new Error('The demo sales could not load. Please try again.');
+    const model=await response.json();
+    $('toast-login-dialog').close();
+    openDashboard(model,'Toast demo · sample sales',true);
+  }catch(error){
+    $('toast-login-error').textContent=error.message; $('toast-login-error').hidden=false;
+  }finally{ $('continue-toast').disabled=false; $('continue-toast').textContent='Continue with demo account'; }
+});
+$('logout').addEventListener('click',()=>{
+  data=undefined;filename='';demoSession=false;
+  $('location').replaceChildren();$('curve').replaceChildren();$('upcoming-list').replaceChildren();
+  $('dashboard').hidden=true;$('dashboard-controls').hidden=true;$('logout').hidden=true;
+  $('upload-screen').hidden=false;$('upload-error').hidden=true;$('toast-file').value='';
+  window.scrollTo(0,0);$('toast-login').focus({preventScroll:true});
 });
 setInterval(()=>{if(!$('dashboard').hidden)render()},1000);
