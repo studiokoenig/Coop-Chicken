@@ -1,4 +1,4 @@
-import { profile, cookingPlan, cookingWindow, FRY_MINUTES, HOLD_MINUTES, restaurantNow, SERVICE_START, SERVICE_END } from './model.mjs';
+import { profile, cookingPlan, cookingWindow, restaurantNow, SERVICE_START, SERVICE_END } from './model.mjs';
 import { buildModel } from './upload.mjs';
 const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = id => document.getElementById(id);
@@ -49,10 +49,7 @@ function render() {
   $('countdown').textContent=complete?'—':hrs>0?`${hrs}h ${String(mins).padStart(2,'0')}m`:`${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
   $('target').textContent=display?display.pieces:'0';
   $('target-label').textContent=complete?'NO MORE COOKING PLANNED':'COOKING TARGET';
-  $('target-note').textContent=complete?'Service is complete.':display.pieces===0?'No cooking needed for the forecast in this hour.':'Hourly target · assumes cooking starts at the top of the hour';
-  $('batch-note').textContent=display&&display.pieces>0?`${FRY_MINUTES} min cooking · ${HOLD_MINUTES} min hold after ready`:'';
   $('data-source').textContent=`${filename} · ${data.start} – ${data.end} · ${slots[0].samples} matching ${slots[0].samples===1?'day':'days'}`;
-  $('curve-description').textContent=`${location} · ${FRY_MINUTES} min fryer · ${HOLD_MINUTES} min hold after ready · pieces per hour`;
   const active=slots.find(s=>s.hour===hour);
   const next=slots.find(s=>s.hour===hour+1);
   $('trend').textContent=before?'Lunch service ahead':minute>=SERVICE_END?'Today’s service is complete':next?(next.mean>(active?.mean??0)?'Demand builds next hour':next.mean<(active?.mean??0)?'Demand eases next hour':'Steady demand next hour'):'Last hour of service';
@@ -61,7 +58,7 @@ function render() {
   $('slot-count').textContent=`${upcoming.length} ${upcoming.length===1?'hour':'hours'}`;
   $('upcoming-list').innerHTML=upcoming.length?upcoming.map((s,i)=>{
     const badge=i===0?'UP NEXT':'';
-    return `<article class="slot-card" aria-label="Cook ${cookingLabel(s)}, ${s.pieces} pieces"><div><div class="slot-time">${cookingLabel(s)}</div><span class="slot-sales">${s.pieces?'Cook at the start of this hour':'Covered by earlier batches'}</span>${badge?`<span class="slot-badge">${badge}</span>`:''}</div><div class="slot-number">${s.pieces}<small>pcs</small></div></article>`;
+    return `<article class="slot-card" aria-label="Cook ${cookingLabel(s)}, ${s.pieces} pieces"><div><div class="slot-time">${cookingLabel(s)}</div>${badge?`<span class="slot-badge">${badge}</span>`:''}</div><div class="slot-number">${s.pieces}<small>pcs</small></div></article>`;
   }).join(''):'<p class="empty">All cooking windows complete.</p>';
 }
 
@@ -73,8 +70,6 @@ function renderMissing(now) {
   $('slot-label').textContent=`No ${day} history`;
   $('countdown-caption').textContent='NEXT HOUR IN'; $('countdown').textContent='—';
   $('target-label').textContent='TARGET UNAVAILABLE'; $('target').textContent='—';
-  $('batch-note').textContent=''; $('target-note').textContent=`Upload ${day} sales for ${location} to show targets.`;
-  $('curve-description').textContent='A matching weekday is required to forecast demand.';
   $('curve').replaceChildren(); $('trend').textContent=''; $('day-total').textContent='';
   $('data-source').textContent=`${filename} · ${data.start} – ${data.end}`;
   $('slot-count').textContent='0 hours';
