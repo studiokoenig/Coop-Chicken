@@ -7,7 +7,7 @@
 </section>
 <dialog id="toast-login-dialog" aria-labelledby="toast-login-title"><button id="close-toast-login" class="close-login" aria-label="Close Toast login preview">×</button><p class="eyebrow">PROTOTYPE LOGIN</p><h2 id="toast-login-title">Connect with Toast</h2><p>Preview the kitchen dashboard with a demo account and the supplied sample sales history.</p><p class="login-disclaimer">This is a prototype. No Toast credentials are requested and no real account is connected.</p><button id="continue-toast" class="upload-button">Continue with demo account</button><p id="toast-login-error" class="upload-error" role="alert" hidden></p></dialog>
 <input type="file" id="toast-file" accept=".csv,text/csv" class="sr-only" aria-label="Toast hourly sales CSV">
-<div class="floating-location" id="dashboard-controls" hidden><button id="logout" class="logout-button" hidden>Log out</button><label class="select-wrap"><span class="sr-only">Location</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><select id="location"></select></label></div>
+<div class="floating-location" id="dashboard-controls" role="group" aria-label="Location and account" hidden><label class="select-wrap"><span class="sr-only">Location</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><select id="location"></select></label><button id="logout" class="logout-button" hidden>Log out</button></div>
 <main id="dashboard" hidden>
   <div class="workspace">
     <section class="primary" aria-label="Current cooking target">
