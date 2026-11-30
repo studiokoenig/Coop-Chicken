@@ -24,7 +24,7 @@ function drawCurve(slots, plan, minute) {
     const current=minute>=s.start&&minute<s.end;
     svg+=`<rect x="${x(s.hour)-step*.3}" y="${y(s.pieces)}" width="${step*.6}" height="${bottom-y(s.pieces)}" rx="3" fill="${current?'#3c5638':'#bac9a4'}"><title>${slotLabel(s.hour)}: cook ${s.pieces} pieces</title></rect><text x="${x(s.hour)}" y="${y(s.pieces)-7}" text-anchor="middle" font-family="DM Sans,sans-serif" font-size="${W<500?11:13}" fill="#3c5638">${s.pieces}</text><text x="${x(s.hour)}" y="223" text-anchor="middle" font-family="DM Sans,sans-serif" font-size="11" fill="#687064">${hourLabel(s.hour)}</text>`;
   });
-  svg+=`<polyline points="${slots.map(s=>`${x(s.hour)},${y(s.mean)}`).join(' ')}" fill="none" stroke="#ba5527" stroke-width="2.5" stroke-linejoin="round"/>`;
+  svg+=`<polyline points="${slots.flatMap(s=>[`${left+(s.hour-10)*step},${y(s.mean)}`,`${left+(s.hour+1-10)*step},${y(s.mean)}`]).join(' ')}" fill="none" stroke="#ba5527" stroke-width="2.5" stroke-linejoin="round"/>`;
   slots.forEach(s=>{svg+=`<circle cx="${x(s.hour)}" cy="${y(s.mean)}" r="3.5" fill="#ba5527" stroke="white" stroke-width="1"><title>${slotLabel(s.hour)}: ${s.mean.toFixed(1)} expected sales, in pieces</title></circle>`});
   if(minute>=600&&minute<SERVICE_END){
     const nx=left+(minute/60-10)*step;
