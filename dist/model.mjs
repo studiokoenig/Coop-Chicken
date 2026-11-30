@@ -25,14 +25,55 @@ export function batchSizes(pieces) {
   }
   return batches;
 }
+export const HOLD_MINUTES = 90;
+// Partition expected sales backwards from closing, carrying each batch across
+// hour boundaries. Each batch covers at most 24 pieces and 90 minutes of sales.
+export function batchSchedule(slots) {
+  const batches = []; let end = SERVICE_END;
+  while (end > SERVICE_START + 1e-7) {
+    const earliest = Math.max(SERVICE_START, end - HOLD_MINUTES);
+    let start = earliest, expected = 0;
+    for (let i = slots.length - 1; i >= 0; i--) {
+      const slot = slots[i], right = Math.min(end, (slot.hour + 1) * 60), left = Math.max(earliest, slot.hour * 60);
+      if (right <= left || slot.mean <= 0) continue;
+      const available = (right - left) * slot.mean / 60;
+      if (expected + available >= BATCH_CAPACITY - 1e-9) {
+        start = right - (BATCH_CAPACITY - expected) * 60 / slot.mean;
+        expected = BATCH_CAPACITY;
+        break;
+      }
+      expected += available;
+    }
+    if (expected > 1e-7) batches.push({ start: start - FRY_MINUTES, ready: start,
+      expires: start + HOLD_MINUTES, coversUntil: end, expected,
+      pieces: Math.ceil(expected - 1e-9) });
+    if (batches.length > 2000) throw new Error('Sales volume exceeds this prototype’s batch-planning capacity.');
+    end = start;
+  }
+  batches.reverse();
+  // One batch at a time. Earlier readiness is allowed only while the batch
+  // remains within its hold limit through the last demand it supplies.
+  for (let i = batches.length - 2; i >= 0; i--) {
+    const batch = batches[i], next = batches[i + 1];
+    if (batch.ready > next.start) {
+      batch.ready = next.start;
+      batch.start = batch.ready - FRY_MINUTES;
+      batch.expires = batch.ready + HOLD_MINUTES;
+      if (batch.expires + 1e-7 < batch.coversUntil) throw new Error('This sales profile needs overlapping fryer batches. The prototype plans one 24-piece batch at a time.');
+    }
+  }
+  return batches;
+}
 export function cookingPlan(slots) {
-  return slots.map(slot => ({
-    ...slot,
-    start: slot.hour * 60 - FRY_MINUTES,
-    end: (slot.hour + 1) * 60 - FRY_MINUTES,
-    pieces: target(slot.mean),
-    batches: batchSizes(target(slot.mean))
-  }));
+  const drops = batchSchedule(slots);
+  return Array.from({ length: 12 }, (_, i) => {
+    const hour = i + 10;
+    const hourlyDrops = drops.filter(drop => drop.start >= hour * 60 - 1e-7 && drop.start < (hour + 1) * 60 - 1e-7);
+    return { hour, start: hour * 60, end: (hour + 1) * 60,
+      mean: slots.find(slot => slot.hour === hour)?.mean ?? 0,
+      pieces: hourlyDrops.reduce((sum, drop) => sum + drop.pieces, 0),
+      batches: hourlyDrops.map(drop => drop.pieces), drops: hourlyDrops };
+  });
 }
 export function cookingWindow(plan, minute) {
   const before = minute < plan[0].start;
