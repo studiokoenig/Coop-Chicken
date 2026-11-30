@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {profile,forecast,target,restaurantNow,cookingPlan,cookingWindow,batchSizes,batchSchedule,HOLD_MINUTES,FRY_MINUTES} from '../dist/model.mjs';
+import {profile,forecast,target,restaurantNow,cookingPlan,cookingWindow,batchSchedule,HOLD_MINUTES,FRY_MINUTES} from '../dist/model.mjs';
 import {buildModel} from '../dist/upload.mjs';
 const data=buildModel(fs.readFileSync(new URL('../data/toast_hourly_sales.csv',import.meta.url),'utf8'));
 const monday=profile(data,'Fishtown','2026-11-30');
@@ -27,53 +27,43 @@ test('all 154 cells contain eight valid observations',()=>{
  let n=0;for(const loc of Object.values(data.locations))for(const slots of Object.values(loc))for(const s of slots){assert.equal(s.samples,8);assert.ok(s.mean>=0);n++}assert.equal(n,154);
 });
 
-test('hourly cooking totals use drop time, including pre-opening production',()=>{
+test('hourly targets assume a top-of-hour start and 12-minute cooking time',()=>{
  const plan=cookingPlan(monday);
- assert.equal(plan[0].hour,10);assert.equal(plan[0].start,600);
- assert.equal(plan.at(-1).hour,21);assert.equal(plan.at(-1).pieces,0);
+ assert.equal(plan[0].hour,10);assert.equal(plan[0].pieces,8);
  assert.equal(cookingWindow(plan,599).display.hour,10);
  assert.equal(cookingWindow(plan,660).display.hour,11);
  assert.equal(cookingWindow(plan,1320).complete,true);
- assert.equal(plan.reduce((n,s)=>n+s.pieces,0),batchSchedule(monday).reduce((n,s)=>n+s.pieces,0));
+ for(const slot of plan){assert.equal(slot.start%60,0);assert.equal(slot.production.ready-slot.start,FRY_MINUTES);}
 });
-test('batch capacity preserves demand without rounding to full batches',()=>{
- assert.deepEqual(batchSizes(0),[]);
- assert.deepEqual(batchSizes(24),[24]);
- assert.deepEqual(batchSizes(30),[24,6]);
- assert.deepEqual(batchSizes(49),[24,24,1]);
- for(const loc of Object.values(data.locations))for(const slots of Object.values(loc))for(const s of cookingPlan(slots)){
-   assert.equal(s.batches.reduce((a,b)=>a+b,0),s.pieces);
-   assert.ok(s.batches.every(b=>b>0&&b<=24));
- }
+test('the final hour covers only sales after the previous hourly lot expires',()=>{
+ const plan=cookingPlan(monday),previous=plan.find(s=>s.hour===20),final=plan.at(-1);
+ assert.equal(previous.production.ready,1212);
+ assert.equal(previous.production.expires,1302);
+ assert.equal(final.production.coversFrom,1302);
+ assert.equal(final.production.coversUntil,1320);
+ assert.equal(final.production.expected,1.125);
+ assert.equal(final.pieces,2);
 });
-
-test('all location/day profiles cover continuous demand with fresh, non-overlapping batches',()=>{
+test('all profiles cover the day once, within the 90-minute hold',()=>{
  for(const loc of Object.values(data.locations))for(const slots of Object.values(loc)){
-  const batches=batchSchedule(slots);
-  let cursor=660;
-  for(let i=0;i<batches.length;i++){
-   const b=batches[i];
-   assert.ok(b.pieces>0&&b.pieces<=24);
-   assert.ok(Math.abs(b.ready-b.start-FRY_MINUTES)<1e-7);
-   assert.ok(b.coversUntil<=b.ready+HOLD_MINUTES+1e-7);
-   if(i)assert.ok(b.start>=batches[i-1].ready-1e-7);
-   assert.ok(b.ready<=cursor+1e-7);
-   const expected=forecast(slots,cursor,b.coversUntil-cursor).parts.reduce((n,p)=>n+p.pieces,0);
-   assert.ok(b.pieces>=expected-1e-7);
-   cursor=b.coversUntil;
+  const plan=cookingPlan(slots);let cursor=660,total=0;
+  for(const slot of plan){
+   const p=slot.production;
+   assert.equal(p.coversFrom,cursor);
+   assert.ok(p.ready<=p.coversFrom);
+   assert.ok(p.coversUntil<=p.ready+HOLD_MINUTES);
+   assert.ok(slot.pieces>=p.expected-1e-7);
+   cursor=p.coversUntil;total+=p.expected;
   }
-  assert.ok(Math.abs(cursor-1320)<1e-7);
-  assert.equal(cookingPlan(slots).at(-1).pieces,0);
-  assert.equal(batches.at(-1).start,1218);
+  assert.equal(cursor,1320);
+  assert.ok(Math.abs(total-slots.reduce((n,s)=>n+s.mean,0))<1e-7);
  }
 });
-test('late cooking remains when final demand exceeds a fresh earlier batch',()=>{
- const slots=monday.map(s=>({...s,mean:s.hour>=20?50:10}));
- const plan=cookingPlan(slots);
- assert.ok(plan.at(-1).pieces>0);
- assert.ok(plan.at(-1).batches.every(b=>b<=24));
+test('capacity is intentionally ignored, so targets may exceed 24',()=>{
+ const slots=monday.map(s=>({...s,mean:100}));
+ assert.ok(cookingPlan(slots).some(s=>s.pieces>24));
 });
-test('all-zero profiles require no cooking',()=>{
+test('zero-sales profiles require no cooking',()=>{
  const slots=monday.map(s=>({...s,mean:0}));
  assert.deepEqual(batchSchedule(slots),[]);
  assert.ok(cookingPlan(slots).every(s=>s.pieces===0));

@@ -1,4 +1,4 @@
-import { weekday, cookingPlan } from './model.mjs';
+import { weekday } from './model.mjs';
 export const REQUIRED_COLUMNS = ['date', 'location', 'hour', 'fried_chicken_pieces_sold'];
 export const SALES_HOURS = Array.from({ length: 11 }, (_, i) => i + 11);
 export function parseCSV(text) {
@@ -59,6 +59,5 @@ export function buildModel(text) {
     locations[name] = Object.create(null);
     for (const [dow, days] of weekdays) locations[name][dow] = SALES_HOURS.map(hour => ({ hour, samples: days.length, mean: days.reduce((sum, day) => sum + day.hours.get(hour), 0) / days.length }));
   }
-  for (const profiles of Object.values(locations)) for (const slots of Object.values(profiles)) cookingPlan(slots);
   return { start, end, observations: rows.length - 1, timezone: 'America/New_York', hours: SALES_HOURS, locations };
 }

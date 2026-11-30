@@ -17,63 +17,29 @@ export function restaurantNow(now = new Date()) {
 }
 
 export const FRY_MINUTES = 12;
-export const BATCH_CAPACITY = 24;
-export function batchSizes(pieces) {
-  const batches = [];
-  for (let remaining = pieces; remaining > 0; remaining -= BATCH_CAPACITY) {
-    batches.push(Math.min(BATCH_CAPACITY, remaining));
-  }
-  return batches;
-}
 export const HOLD_MINUTES = 90;
-// Partition expected sales backwards from closing, carrying each batch across
-// hour boundaries. Each batch covers at most 24 pieces and 90 minutes of sales.
-export function batchSchedule(slots) {
-  const batches = []; let end = SERVICE_END;
-  while (end > SERVICE_START + 1e-7) {
-    const earliest = Math.max(SERVICE_START, end - HOLD_MINUTES);
-    let start = earliest, expected = 0;
-    for (let i = slots.length - 1; i >= 0; i--) {
-      const slot = slots[i], right = Math.min(end, (slot.hour + 1) * 60), left = Math.max(earliest, slot.hour * 60);
-      if (right <= left || slot.mean <= 0) continue;
-      const available = (right - left) * slot.mean / 60;
-      if (expected + available >= BATCH_CAPACITY - 1e-9) {
-        start = right - (BATCH_CAPACITY - expected) * 60 / slot.mean;
-        expected = BATCH_CAPACITY;
-        break;
-      }
-      expected += available;
-    }
-    if (expected > 1e-7) batches.push({ start: start - FRY_MINUTES, ready: start,
-      expires: start + HOLD_MINUTES, coversUntil: end, expected,
-      pieces: Math.ceil(expected - 1e-9) });
-    if (batches.length > 2000) throw new Error('Sales volume exceeds this prototype’s batch-planning capacity.');
-    end = start;
-  }
-  batches.reverse();
-  // One batch at a time. Earlier readiness is allowed only while the batch
-  // remains within its hold limit through the last demand it supplies.
-  for (let i = batches.length - 2; i >= 0; i--) {
-    const batch = batches[i], next = batches[i + 1];
-    if (batch.ready > next.start) {
-      batch.ready = next.start;
-      batch.start = batch.ready - FRY_MINUTES;
-      batch.expires = batch.ready + HOLD_MINUTES;
-      if (batch.expires + 1e-7 < batch.coversUntil) throw new Error('This sales profile needs overlapping fryer batches. The prototype plans one 24-piece batch at a time.');
-    }
-  }
-  return batches;
-}
+// Production starts on the hour and is ready 12 minutes later. Each hour
+// supplies the demand after earlier stock expires, up to this lot's expiry.
+// Batch size and fryer throughput are intentionally outside this model.
 export function cookingPlan(slots) {
-  const drops = batchSchedule(slots);
+  let coveredUntil = SERVICE_START;
   return Array.from({ length: 12 }, (_, i) => {
-    const hour = i + 10;
-    const hourlyDrops = drops.filter(drop => drop.start >= hour * 60 - 1e-7 && drop.start < (hour + 1) * 60 - 1e-7);
-    return { hour, start: hour * 60, end: (hour + 1) * 60,
+    const hour = i + 10, start = hour * 60, ready = start + FRY_MINUTES;
+    const expires = ready + HOLD_MINUTES;
+    const coversFrom = Math.max(SERVICE_START, coveredUntil);
+    const coversUntil = Math.min(SERVICE_END, expires);
+    const expected = coversUntil > coversFrom
+      ? forecast(slots, coversFrom, coversUntil - coversFrom).parts.reduce((sum, part) => sum + part.pieces, 0) : 0;
+    const pieces = Math.ceil(expected - 1e-9);
+    coveredUntil = Math.max(coveredUntil, coversUntil);
+    const production = { start, ready, expires, coversFrom, coversUntil, expected, pieces };
+    return { hour, start, end: start + 60,
       mean: slots.find(slot => slot.hour === hour)?.mean ?? 0,
-      pieces: hourlyDrops.reduce((sum, drop) => sum + drop.pieces, 0),
-      batches: hourlyDrops.map(drop => drop.pieces), drops: hourlyDrops };
+      pieces, production };
   });
+}
+export function batchSchedule(slots) {
+  return cookingPlan(slots).filter(slot => slot.pieces > 0).map(slot => slot.production);
 }
 export function cookingWindow(plan, minute) {
   const before = minute < plan[0].start;

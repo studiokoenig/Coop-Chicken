@@ -43,15 +43,14 @@ function render() {
   $('clock').textContent=`${timeLabel(minute)}:${String(Math.floor(minute*60)%60).padStart(2,'0')}`;
   $('slot-status').textContent=before?'FIRST COOKING HOUR':complete?'SERVICE COMPLETE':'COOK THIS HOUR';
   $('slot-label').textContent=complete?'Cooking complete':cookingLabel(display);
-  const nextDrop=plan.flatMap(s=>s.drops).find(drop=>drop.start>minute);
-  $('countdown-caption').textContent=nextDrop?'NEXT DROP IN':'NO MORE DROPS';
-  const remaining=Math.max(0,Math.ceil(((nextDrop?.start??minute)-minute)*60));
+  $('countdown-caption').textContent=complete?'ALL DONE':'NEXT HOUR IN';
+  const remaining=Math.max(0,Math.ceil(((nextBoundary??minute)-minute)*60));
   const hrs=Math.floor(remaining/3600),mins=Math.floor((remaining%3600)/60),secs=remaining%60;
-  $('countdown').textContent=!nextDrop?'—':hrs>0?`${hrs}h ${String(mins).padStart(2,'0')}m`:`${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+  $('countdown').textContent=complete?'—':hrs>0?`${hrs}h ${String(mins).padStart(2,'0')}m`:`${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
   $('target').textContent=display?display.pieces:'0';
   $('target-label').textContent=complete?'NO MORE COOKING PLANNED':'COOKING TARGET';
-  $('target-note').textContent=complete?'Service is complete.':display.pieces===0?'No drop needed; earlier fresh batches cover forecast demand.':'Hourly plan · assumes earlier scheduled drops were cooked';
-  $('batch-note').textContent=display?(display.pieces===0?'No batch needed':display.drops.map(drop=>`${timeLabel(drop.start)} · ${drop.pieces} pcs`).join(' / ')):'';
+  $('target-note').textContent=complete?'Service is complete.':display.pieces===0?'No cooking needed for the forecast in this hour.':'Hourly target · assumes cooking starts at the top of the hour';
+  $('batch-note').textContent=display&&display.pieces>0?`${FRY_MINUTES} min cooking · ${HOLD_MINUTES} min hold after ready`:'';
   $('data-source').textContent=`${filename} · ${data.start} – ${data.end} · ${slots[0].samples} matching ${slots[0].samples===1?'day':'days'}`;
   $('curve-description').textContent=`${location} · ${FRY_MINUTES} min fryer · ${HOLD_MINUTES} min hold after ready · pieces per hour`;
   const active=slots.find(s=>s.hour===hour);
@@ -62,7 +61,7 @@ function render() {
   $('slot-count').textContent=`${upcoming.length} ${upcoming.length===1?'hour':'hours'}`;
   $('upcoming-list').innerHTML=upcoming.length?upcoming.map((s,i)=>{
     const badge=i===0?'UP NEXT':'';
-    return `<article class="slot-card" aria-label="Cook ${cookingLabel(s)}, ${s.pieces} pieces"><div><div class="slot-time">${cookingLabel(s)}</div><span class="slot-sales">${s.pieces?`Drops: ${s.drops.map(drop=>timeLabel(drop.start)).join(', ')}`:'Covered by earlier batches'}</span><span class="slot-batches">${s.pieces===0?'No batch needed':`${s.batches.join(' + ')} pcs · ${s.batches.length===1?'1 batch':`${s.batches.length} batches`}`}</span>${badge?`<span class="slot-badge">${badge}</span>`:''}</div><div class="slot-number">${s.pieces}<small>pcs</small></div></article>`;
+    return `<article class="slot-card" aria-label="Cook ${cookingLabel(s)}, ${s.pieces} pieces"><div><div class="slot-time">${cookingLabel(s)}</div><span class="slot-sales">${s.pieces?'Cook at the start of this hour':'Covered by earlier batches'}</span>${badge?`<span class="slot-badge">${badge}</span>`:''}</div><div class="slot-number">${s.pieces}<small>pcs</small></div></article>`;
   }).join(''):'<p class="empty">All cooking windows complete.</p>';
 }
 
@@ -72,7 +71,7 @@ function renderMissing(now) {
   $('clock').textContent=timeLabel(now.minute);
   $('slot-status').textContent='MORE DATA NEEDED';
   $('slot-label').textContent=`No ${day} history`;
-  $('countdown-caption').textContent='NEXT WINDOW IN'; $('countdown').textContent='—';
+  $('countdown-caption').textContent='NEXT HOUR IN'; $('countdown').textContent='—';
   $('target-label').textContent='TARGET UNAVAILABLE'; $('target').textContent='—';
   $('batch-note').textContent=''; $('target-note').textContent=`Upload ${day} sales for ${location} to show targets.`;
   $('curve-description').textContent='A matching weekday is required to forecast demand.';

@@ -12,10 +12,12 @@ This is the supplied normalized Toast hourly chicken format, not an arbitrary un
 
 Hourly cooking targets round means up to whole pieces. Chart labels show expected sales to one decimal place. The clock uses America/New_York. The dataset defines recorded sales slots from 11:00–21:00 (ending 22:00); no demand is imputed outside that window.
 
-## Fryer lead time, holding and batches
+## Hourly start, lead time and holding
 
-The planner works backward from 22:00 closing, grouping expected sales into batches of at most 24 pieces, spanning at most 90 minutes from ready time to final sale. Each batch is rounded up to whole pieces. Drops start 12 minutes before ready time. Batch readiness can move earlier to avoid overlapping fryer cycles, provided its final covered sale remains within the 90-minute holding limit. One batch at a time is assumed; infeasible profiles are rejected rather than scheduling overlapping cycles. Hourly sales are spread uniformly within each source hour. The 90-minute limit is the user's operating input, not an independent food-safety recommendation.
+All production is assumed to start at the top of the hour, be ready 12 minutes later, and remain usable for 90 minutes from readiness. The planner carries earlier stock across hour boundaries and assigns each hour only the forecast demand after earlier lots expire, up to the new lot's expiry or 22:00 closing. Expected sales are uniform within each source hour. Quantities round up once per hourly lot. This can leave a small rounding surplus.
 
-Hourly targets now sum scheduled drops by actual clock hour (including 10h pre-opening production). Planned stock carries across hour boundaries. A zero cooking hour can still have sales covered by earlier fresh batches. With the supplied reference data, the final drop is at 20:18, ready 20:30 and usable for the plan through 22:00; the 21h cooking target is zero. Higher closing demand can still require a later batch. The chart shows cooking quantities as bars and expected sales as a line on the same hourly axis.
+Example: on Monday at Fishtown, the 20h lot is ready 20:12 and expires 21:42. The 21h target covers only 21:42–22:00: 18/60 × 3.75 expected pieces = 1.125, rounded up to 2. The pre-opening 10h lot covers the start of 11h service until 11:42. The 90-minute hold is the user's operating input.
 
-Targets remain a static forecast assuming the planned drops happened, not live stock or a command to cook the whole hourly amount now. Exact drop times are shown (rounded down to the displayed minute). No actual sales, batch completion, leftovers, opening stock or stockouts are tracked. Per-batch whole-piece rounding can leave a small surplus. Actual execution changes require updated stock information.
+Per the user, batch size and fryer capacity are ignored for now. Targets may exceed 24 pieces and do not schedule individual batches or sequential fryer cycles. The UI shows only hourly quantities and a next-hour countdown, with no exact drop times. Cooking bars and the expected-sales line use the same actual clock-hour axis.
+
+This is a static plan assuming previous hourly quantities were cooked. No actual sales, batch completion, opening stock, leftovers or stockouts are tracked. The top-of-hour production and 12-minute readiness are planning simplifications when multiple sequential batches are required.
