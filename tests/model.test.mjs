@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {profile,forecast,target,restaurantNow} from '../dist/model.mjs';
+import {profile,forecast,target,restaurantNow,cookingPlan,cookingWindow,batchSizes} from '../dist/model.mjs';
 const data=JSON.parse(fs.readFileSync(new URL('../dist/model-data.json',import.meta.url)));
 const monday=profile(data,'Fishtown','2026-11-30');
 test('location and weekday select independent historical profiles',()=>{
@@ -24,4 +24,27 @@ test('restaurant clock respects Eastern date rollover and daylight saving',()=>{
 });
 test('all 154 cells contain eight valid observations',()=>{
  let n=0;for(const loc of Object.values(data.locations))for(const slots of Object.values(loc))for(const s of slots){assert.equal(s.samples,8);assert.ok(s.mean>=0);n++}assert.equal(n,154);
+});
+
+test('cooking windows lead sales by 12 minutes and switch at :48',()=>{
+ const plan=cookingPlan(monday);
+ assert.equal(plan[0].start,648);
+ assert.equal(plan[0].end,708);
+ assert.equal(plan[1].hour,12);
+ assert.equal(cookingWindow(plan,707.99).display.hour,11);
+ assert.equal(cookingWindow(plan,708).display.hour,12);
+ assert.equal(cookingWindow(plan,647).nextBoundary,648);
+ assert.equal(cookingWindow(plan,1307.99).display.hour,21);
+ assert.equal(cookingWindow(plan,1308).complete,true);
+ assert.equal(cookingWindow(plan,1308).upcoming.length,0);
+});
+test('batch capacity preserves demand without rounding to full batches',()=>{
+ assert.deepEqual(batchSizes(0),[]);
+ assert.deepEqual(batchSizes(24),[24]);
+ assert.deepEqual(batchSizes(30),[24,6]);
+ assert.deepEqual(batchSizes(49),[24,24,1]);
+ for(const loc of Object.values(data.locations))for(const slots of Object.values(loc))for(const s of cookingPlan(slots)){
+   assert.equal(s.batches.reduce((a,b)=>a+b,0),s.pieces);
+   assert.ok(s.batches.every(b=>b>0&&b<=24));
+ }
 });

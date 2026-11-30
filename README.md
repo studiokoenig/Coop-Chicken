@@ -15,3 +15,7 @@ The old schedule cooks 24 pieces hourly from 11:00–20:00 regardless of locatio
 Hourly numbers are total slot targets, not remaining quantities to cook. There is no live POS or inventory connection, cooking progress, lead-time adjustment, safety margin, weather/event adjustment, or sell-through feedback. This prototype extrapolates historical weekly patterns; it does not claim a validated production forecast.
 
 The UI uses no client secrets, external data service, or framework. Google Fonts has system font fallbacks. Source CSVs remain local source artifacts; only aggregate model data is served in `dist/`.
+
+## Fryer lead time and batches
+
+Cooking windows run 12 minutes before their corresponding sales hours: 10:48–11:48 supplies expected 11:00–12:00 sales, through 20:48–21:48 for 21:00–22:00 sales. The current target, upcoming windows and countdown use cooking time; the expected-sales curve remains on sales time. Targets split into batches of at most 24 pieces, keeping partial final batches (30 pieces becomes 24 + 6). Chefs may stagger drops throughout each cooking window; this is a window total, not an instruction to drop everything at once. No batch completion or inventory is tracked, and no fryer count or extra preparation time is assumed. Uniform within-hour sales is an assumption required by the hourly source data.
