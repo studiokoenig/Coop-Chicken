@@ -1,22 +1,20 @@
-import { profile, target, forecast, restaurantNow, SERVICE_START, SERVICE_END } from './model.mjs';
+import { profile, target, restaurantNow, SERVICE_START, SERVICE_END } from './model.mjs';
 const $ = id => document.getElementById(id);
 let data, location = localStorage.getItem('coop-location') || 'Fishtown';
 const hourLabel = h => `${String(h).padStart(2,'0')}h`;
 const slotLabel = h => `${hourLabel(h)} – ${hourLabel(h+1)}`;
 const timeLabel = minute => `${String(Math.floor(minute/60)%24).padStart(2,'0')}:${String(Math.floor(minute%60)).padStart(2,'0')}`;
 const dateObject = date => new Date(`${date}T12:00:00Z`);
-function drawCurve(slots, minute, horizon) {
-  const W=760,H=170,left=9,right=748,top=26,bottom=136,step=(right-left)/11,max=Math.max(...slots.map(s=>s.mean))*1.15;
+function drawCurve(slots, minute) {
+  const W=760,H=215,left=9,right=748,top=54,bottom=180,step=(right-left)/11,max=Math.max(...slots.map(s=>s.mean))*1.15;
   const y=v=>bottom-v/max*(bottom-top);
   const x=m=>left+(m/60-11)*step;
-  const bandStart=x(Math.max(660,Math.min(1320,minute))),bandEnd=x(Math.max(660,Math.min(1320,minute+90)));
-  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hourly demand curve for ${location}. ${slots.map(s=>`${hourLabel(s.hour)}: ${target(s.mean)} pieces`).join(', ')}"><line x1="${left}" x2="${right}" y1="${bottom}" y2="${bottom}" stroke="#dce1d5"/>`;
-  if(bandEnd>bandStart) svg+=`<rect x="${bandStart}" y="${top-5}" width="${bandEnd-bandStart}" height="${bottom-top+5}" fill="#e6f28b" opacity=".45" rx="4"/>`;
+  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Expected hourly sales for ${location}, in pieces. ${slots.map(s=>`${hourLabel(s.hour)}: ${s.mean.toFixed(1)} pieces`).join(', ')}"><line x1="${left}" x2="${right}" y1="${bottom}" y2="${bottom}" stroke="#dce1d5"/>`;
   slots.forEach(s=>{
     const current=minute>=s.hour*60&&minute<(s.hour+1)*60;
     const past=minute>=(s.hour+1)*60;
     const barX=x(s.hour*60)+step*.18,barY=y(s.mean),barW=step*.64;
-    svg+=`<rect x="${barX}" y="${barY}" width="${barW}" height="${bottom-barY}" rx="4" fill="${current?'#3c5638':past?'#e2e6dc':'#bac9a4'}"><title>${slotLabel(s.hour)}: ${target(s.mean)} pieces</title></rect><text x="${x(s.hour*60)+step/2}" y="158" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="12" fill="${current?'#20291f':'#687064'}">${hourLabel(s.hour)}</text>`;
+    svg+=`<rect x="${barX}" y="${barY}" width="${barW}" height="${bottom-barY}" rx="4" fill="${current?'#3c5638':past?'#e2e6dc':'#bac9a4'}"><title>${slotLabel(s.hour)}: ${s.mean.toFixed(1)} pieces expected to sell</title></rect><text x="${x(s.hour*60)+step/2}" y="${barY-9}" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="15" font-weight="${current?700:500}" fill="${current?'#20291f':'#687064'}">${Number(s.mean.toFixed(1))}</text><text x="${x(s.hour*60)+step/2}" y="203" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="12" fill="${current?'#20291f':'#687064'}">${hourLabel(s.hour)}</text>`;
   });
   if(minute>=SERVICE_START&&minute<SERVICE_END){
     const nx=x(minute);
@@ -29,7 +27,6 @@ function render() {
   const now=restaurantNow();
   const slots=profile(data,location,now.date),minute=now.minute,hour=Math.floor(minute/60),before=minute<SERVICE_START,closed=minute>=SERVICE_END;
   const active=slots.find(s=>s.hour===hour),display=before?slots[0]:active;
-  const horizon=forecast(slots,minute);
   $('date-label').textContent=dateObject(now.date).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric',timeZone:'UTC'});
   $('clock').textContent=`${timeLabel(minute)}:${String(Math.floor(minute*60)%60).padStart(2,'0')}`;
   $('slot-status').textContent=before?'FIRST HOUR':closed?'SERVICE COMPLETE':'THIS HOUR';
@@ -41,19 +38,16 @@ function render() {
   $('target').textContent=display?target(display.mean):'0';
   $('target-label').textContent=closed?'NO COOKING TARGET':'COOKING TARGET';
   $('target-note').textContent=closed?'All recorded hourly slots are complete.':before?'Total target for the first hour of service':'Total target for this hour · includes pieces already cooked';
-  $('horizon-range').textContent=`${timeLabel(minute)} – ${timeLabel(minute+90)}${minute+90>=1440?' (+1 day)':''}`;
-  $('horizon-total').textContent=horizon.total;
-  $('curve-description').textContent=`${location} · a typical ${dateObject(now.date).toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'})}`;
+  $('curve-description').textContent=`${location} · a typical ${dateObject(now.date).toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'})} · pieces sold per hour`;
   const next=slots.find(s=>s.hour===hour+1);
   $('trend').textContent=before?'Lunch service ahead':closed?'Today’s service is complete':next?(next.mean>active.mean?'Demand builds next hour':next.mean<active.mean?'Demand eases next hour':'Steady demand next hour'):'Last hour of service';
-  $('day-total').textContent=`~${Math.round(slots.reduce((n,s)=>n+s.mean,0))} pieces today`;
-  drawCurve(slots,minute,horizon);
+  $('day-total').textContent=`~${Math.round(slots.reduce((n,s)=>n+s.mean,0))} sales today`;
+  drawCurve(slots,minute);
   const future=slots.filter(s=>s.hour*60>minute);
   $('slot-count').textContent=`${future.length} ${future.length===1?'slot':'slots'}`;
   $('upcoming-list').innerHTML=future.length?future.map((s,i)=>{
-    const overlap=horizon.parts.find(p=>p.hour===s.hour);
-    const badge=overlap?'IN NEXT 90 MIN':i===0?'UP NEXT':'';
-    return `<article class="slot-card ${overlap?'near':''}" aria-label="${slotLabel(s.hour)}, ${target(s.mean)} pieces${overlap?', overlaps next 90 minutes':''}"><div><div class="slot-time">${slotLabel(s.hour)}</div>${badge?`<span class="slot-badge">${badge}</span>`:''}</div><div class="slot-number">${target(s.mean)}<small>pcs</small></div></article>`;
+    const badge=i===0?'UP NEXT':'';
+    return `<article class="slot-card" aria-label="${slotLabel(s.hour)}, ${target(s.mean)} pieces"><div><div class="slot-time">${slotLabel(s.hour)}</div>${badge?`<span class="slot-badge">${badge}</span>`:''}</div><div class="slot-number">${target(s.mean)}<small>pcs</small></div></article>`;
   }).join(''):'<p class="empty">All slots complete.<br>See you next service.</p>';
 }
 $('location').addEventListener('change',e=>{location=e.target.value;localStorage.setItem('coop-location',location);render()});
